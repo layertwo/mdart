@@ -3,8 +3,9 @@
 Minimal, self-hosted markdown publishing: one small Go binary turns a Markdown
 file into a rendered web page at an **unguessable** `/p/<id>` link (with raw
 markdown at `/p/<id>/raw`). Anyone with the link can read it by default; an
-optional **per-document password** gates it. Driven by an agent (CLI + REST API
-+ [skill](skills/mdart/SKILL.md)), not a UI. GPL-3.0.
+optional **per-document password** gates it.
+
+Driven by an agent (CLI + REST API + [skill](skills/mdart/SKILL.md)), not a UI.
 
 ## Set it up with an AI agent
 
