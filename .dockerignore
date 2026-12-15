@@ -1,0 +1,17 @@
+# VCS and CI metadata
+.git
+.github
+.claude
+
+# Docs, skills, and deployment examples — not part of the image build
+README.md
+LICENSE
+docker-compose.yaml
+.env.example
+skills/
+
+# Local state — never bake into the image
+data/
+*.db
+*.db-*
+mdart

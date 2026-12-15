@@ -1,0 +1,39 @@
+# Example deployment for mdart. Put it behind a reverse proxy (Caddy,
+# Traefik, nginx) with HTTPS on your domain; the published port is
+# loopback-only on purpose.
+#
+# The image runs as UID/GID 65532 (distroless nonroot) with /data pre-owned by
+# 65532:65532 so named volumes work out of the box. If you swap the named volume
+# for a host bind mount, chown that directory (0700) to match the container user.
+name: mdart
+
+services:
+  mdart:
+    image: ghcr.io/sethforprivacy/mdart:latest
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MDART_ADDR: ":8080"
+      MDART_DB: "/data/mdart.db"
+      MDART_API_TOKEN: "${MDART_API_TOKEN}"
+      MDART_BASE_URL: "https://${MDART_HOST}"
+      MDART_COOKIE_SECRET: "${MDART_COOKIE_SECRET}"
+      MDART_COOKIE_SECURE: "true"
+    volumes:
+      - mdart-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "/mdart", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  mdart-data:

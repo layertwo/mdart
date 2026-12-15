@@ -1,0 +1,6 @@
+# Local state — never commit
+/data/
+*.db
+*.db-*
+.env
+/mdart

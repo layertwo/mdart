@@ -1,0 +1,53 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestExtractID(t *testing.T) {
+	cases := map[string]string{
+		"abc123":                              "abc123",
+		"https://md.example.com/p/abc123":     "abc123",
+		"https://md.example.com/p/abc123/":    "abc123",
+		"https://md.example.com/p/abc123/raw": "abc123",
+		"/p/abc123?foo=1":                     "abc123",
+	}
+	for in, want := range cases {
+		if got := extractID(in); got != want {
+			t.Errorf("extractID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParseEnvIntoProcess(t *testing.T) {
+	t.Setenv("MDART_TEST_EXISTING", "from-env")
+	t.Setenv("MDART_TEST_LOADED", "")
+	// Ensure unset key is genuinely absent.
+	input := `
+# comment
+export MDART_TEST_EXISTING="from-file"
+MDART_TEST_NEW='https://md.example.com'
+`
+	parseEnvIntoProcess(strings.NewReader(input))
+	if got := env("MDART_TEST_EXISTING", ""); got != "from-env" {
+		t.Errorf("existing env overwritten: got %q", got)
+	}
+	if got := env("MDART_TEST_NEW", ""); got != "https://md.example.com" {
+		t.Errorf("new env not loaded: got %q", got)
+	}
+}
+
+func TestDefaultHealthURL(t *testing.T) {
+	cases := map[string]string{
+		":8080":          "http://127.0.0.1:8080/healthz",
+		"0.0.0.0:9090":   "http://127.0.0.1:9090/healthz",
+		"127.0.0.1:8081": "http://127.0.0.1:8081/healthz",
+		"[::]:8080":      "http://127.0.0.1:8080/healthz",
+	}
+	for in, want := range cases {
+		if got := defaultHealthURL(in); got != want {
+			t.Errorf("defaultHealthURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

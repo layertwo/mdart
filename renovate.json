@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:enableMajor",
+    "helpers:pinGitHubActionDigests",
+    "mergeConfidence:all-badges",
+    ":disableRateLimiting",
+    ":semanticCommits"
+  ],
+  "packageRules": [
+    {
+      "description": "Batch and auto-merge low-risk GitHub Actions and Docker base-image updates once checks pass",
+      "matchManagers": ["github-actions", "dockerfile"],
+      "matchUpdateTypes": ["digest", "pinDigest", "patch", "minor", "pin"],
+      "groupName": "low-risk dependency updates",
+      "automerge": true
+    }
+  ],
+  "automergeType": "pr"
+}

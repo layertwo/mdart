@@ -1,0 +1,93 @@
+name: "Test build of image on PR / branch"
+
+on:
+  push:
+    paths:
+      - 'Dockerfile'
+      - 'go.mod'
+      - 'go.sum'
+      - 'cmd/**'
+      - 'internal/**'
+    branches-ignore:
+      - main
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'go.mod'
+      - 'go.sum'
+      - 'cmd/**'
+      - 'internal/**'
+      - '.github/**'
+  workflow_dispatch:
+
+# Least-privilege default token (this workflow only reads the repo and pulls cache)
+permissions:
+  contents: read
+
+# Cancel superseded runs for the same ref to save CI minutes
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GHCR_REPO: ghcr.io/${{ github.repository_owner }}/mdart
+
+jobs:
+  rebuild-container:
+    name: "Build image with cache"
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Prepare platform matrix for arm64
+        if: runner.arch == 'ARM64'
+        run: |
+          echo "PLATFORM=linux/arm64" >> $GITHUB_ENV
+          echo "DIGEST_NAME=arm64" >> $GITHUB_ENV
+      - name: Prepare platform matrix for amd64
+        if: runner.arch == 'X64'
+        run: |
+          echo "PLATFORM=linux/amd64" >> $GITHUB_ENV
+          echo "DIGEST_NAME=amd64" >> $GITHUB_ENV
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test build of image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          push: false
+          load: true
+          platforms: ${{ env.PLATFORM }}
+          tags: mdart:testing
+          cache-from: |
+            type=registry,ref=${{ env.GHCR_REPO }}:buildcache-${{ env.DIGEST_NAME }}
+            type=registry,ref=${{ env.GHCR_REPO }}:latest
+      # Smoke-test the built image: it must start with default MDART_DB and answer /healthz + mdart health.
+      - name: Verify the server starts and answers /healthz
+        run: |
+          set -uo pipefail
+          CID="$(docker run -d -p 8080:8080 \
+            -e MDART_API_TOKEN=0123456789abcdef0123456789abcdef \
+            -e MDART_COOKIE_SECRET=fedcba9876543210fedcba9876543210 \
+            -e MDART_ADDR=:8080 mdart:testing)"
+          sleep 3
+          if [ "$(docker inspect -f '{{.State.Running}}' "$CID" 2>/dev/null || echo false)" != "true" ]; then
+            echo "::error::container exited early"; docker logs "$CID" 2>&1 || true
+            docker rm -f "$CID" >/dev/null 2>&1 || true; exit 1
+          fi
+          curl -fsS -m 5 http://127.0.0.1:8080/healthz \
+            || { echo "::error::healthz failed"; docker logs "$CID" 2>&1 || true; docker rm -f "$CID" >/dev/null 2>&1 || true; exit 1; }
+          docker exec "$CID" /mdart health \
+            || { echo "::error::mdart health failed"; docker logs "$CID" 2>&1 || true; docker rm -f "$CID" >/dev/null 2>&1 || true; exit 1; }
+          docker rm -f "$CID" >/dev/null 2>&1 || true

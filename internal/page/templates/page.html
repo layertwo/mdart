@@ -1,0 +1,72 @@
+{{define "page"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>{{.Title}}</title>
+<style>
+:root{
+  --bg:#ffffff; --fg:#1a1a1a; --muted:#6b7280; --line:#e5e7eb;
+  --code-bg:#f6f8fa; --accent:#2563eb; --quote:#f9fafb;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --line:#30363d;
+    --code-bg:#161b22; --accent:#58a6ff; --quote:#161b22;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--fg);
+  font:16px/1.7 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+.wrap{max-width:46rem; margin:0 auto; padding:4rem 1.25rem 5rem}
+h1,h2,h3,h4{line-height:1.25; font-weight:700; margin:2rem 0 .75rem}
+h1{font-size:2rem; margin-top:0}
+h2{font-size:1.5rem; border-bottom:1px solid var(--line); padding-bottom:.3rem}
+h3{font-size:1.2rem}
+p{margin:0 0 1rem}
+a{color:var(--accent); text-decoration:none}
+a:hover{text-decoration:underline}
+ul,ol{margin:0 0 1rem; padding-left:1.5rem}
+li{margin:.25rem 0}
+img,video{max-width:100%; height:auto; border-radius:6px}
+code{
+  font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  background:var(--code-bg); padding:.15em .4em; border-radius:5px;
+}
+pre{
+  background:var(--code-bg); padding:1rem; border-radius:8px;
+  overflow-x:auto; border:1px solid var(--line); margin:0 0 1rem;
+}
+pre code{background:none; padding:0; font-size:13.5px}
+blockquote{
+  margin:0 0 1rem; padding:.5rem 1rem; background:var(--quote);
+  border-left:4px solid var(--line); color:var(--muted);
+}
+blockquote p:last-child{margin-bottom:0}
+table{display:block; overflow-x:auto; border-collapse:collapse; width:100%; margin:0 0 1rem; font-size:.95rem}
+th,td{border:1px solid var(--line); padding:.5rem .75rem; text-align:left}
+th{background:var(--code-bg); font-weight:600}
+hr{border:none; border-top:1px solid var(--line); margin:2rem 0}
+input[type=checkbox]{margin-right:.4rem}
+.doc-title{font-size:2.25rem; line-height:1.15; margin:0 0 .5rem}
+.doc-meta{color:var(--muted); font-size:.85rem; margin-bottom:2.5rem}
+footer{
+  margin-top:3.5rem; padding-top:1.25rem; border-top:1px solid var(--line);
+  color:var(--muted); font-size:.8rem;
+}
+footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<main class="wrap">
+{{if .Title}}<h1 class="doc-title">{{.Title}}</h1>{{end}}
+{{if .Meta}}<div class="doc-meta">{{.Meta}}</div>{{end}}
+<article>{{.Body}}</article>
+<footer>Published with <a href="/">mdart</a>{{if .RawURL}} &middot; <a href="{{.RawURL}}">Raw</a>{{end}}{{if .Views}} &middot; {{.Views}} view{{if ne .Views 1}}s{{end}}{{end}}</footer>
+</main>
+</body>
+</html>{{end}}
