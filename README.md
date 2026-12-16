@@ -1,6 +1,8 @@
 # mdart
 
-Minimal, self-hosted markdown publishing: one small Go binary turns a Markdown
+Minimal. Lightweight. Open source. Self-hosted.
+
+`mdart` makes markdown publishing agentic and easy: one small Go binary turns a Markdown
 file into a rendered web page at an **unguessable** `/p/<id>` link (with raw
 markdown at `/p/<id>/raw`). Anyone with the link can read it by default; an
 optional **per-document password** gates it.
@@ -9,7 +11,7 @@ Driven by an agent (MCP server + CLI + REST API + [skill](skills/mdart/SKILL.md)
 
 ## Set it up with an AI agent
 
-Paste the block below to your coding agent (Claude Code, Cursor, …) and it will
+Paste the block below to your coding agent (Pi, Hermes, Claude Code, Cursor, …) and it will
 deploy mdart on your own server:
 
 > Deploy [mdart](https://github.com/sethforprivacy/mdart) for me. It
@@ -104,7 +106,8 @@ yet; they need OAuth/OIDC.
 
 - **Not end-to-end encrypted:** the server stores markdown in cleartext in
   SQLite (`0600`). The optional password gate hides documents from casual
-  readers, not from the host.
+  readers, not from the host. This is intended as this is meant to be self-hosted
+  where you trust the data store.
 - **Capability URLs:** unguessable `/p/<id>` links can still end up in
   reverse-proxy access logs, browser history, or chat unfurlers. Use
   `mdart rotate <id>` if a link leaks.
