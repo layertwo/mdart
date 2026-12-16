@@ -44,19 +44,20 @@ type Config struct {
 	TrustProxy   bool          // trust X-Forwarded-For / X-Real-IP from a reverse proxy
 	UnlockLimit  int           // max unlock attempts per window per (ip, doc); default 10
 	UnlockWindow time.Duration // rate-limit window; default 5m
-	Version      string        // reported to MCP clients; defaults to "dev"
+	Version      string        // build version, reported to MCP clients
 	Now          func() time.Time
 }
 
 type Server struct {
-	store      *store.Store
+	store      store.Store
 	cfg        Config
 	argonSem   chan struct{}
 	limiter    *rateLimiter
 	mcpHandler http.Handler
+	metrics    *metrics
 }
 
-func New(st *store.Store, cfg Config) *Server {
+func New(st store.Store, cfg Config) *Server {
 	if cfg.UnlockLimit <= 0 {
 		cfg.UnlockLimit = defaultUnlockCap
 	}
@@ -71,6 +72,7 @@ func New(st *store.Store, cfg Config) *Server {
 		cfg:      cfg,
 		argonSem: make(chan struct{}, argonConcurrency),
 		limiter:  newRateLimiter(cfg.UnlockWindow, cfg.Now),
+		metrics:  newMetrics(),
 	}
 	srv.mcpHandler = srv.newMCPHandler()
 	return srv
@@ -78,12 +80,28 @@ func New(st *store.Store, cfg Config) *Server {
 
 func (s *Server) now() time.Time { return s.cfg.Now() }
 
+// statusRecorder captures the status code for the metrics middleware.
+type statusRecorder struct {
+	http.ResponseWriter
+	code int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.code = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap keeps http.ResponseController (Flush, deadlines) working through the wrapper.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 // Handler builds the route mux wrapped with baseline security headers.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	// Public reader.
 	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /readyz", s.readyz)
+	mux.HandleFunc("GET /metrics", s.metricsHandler)
 	mux.HandleFunc("GET /robots.txt", s.robots)
 	mux.HandleFunc("GET /{$}", s.landing)
 	mux.HandleFunc("GET /p/{id}", s.view)
@@ -109,7 +127,10 @@ func (s *Server) Handler() http.Handler {
 		h.Set("X-Robots-Tag", "noindex, nofollow, noarchive")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Permissions-Policy", "interest-cohort=(), camera=(), microphone=(), geolocation=()")
-		mux.ServeHTTP(w, r)
+		rec := &statusRecorder{ResponseWriter: w, code: http.StatusOK}
+		start := time.Now()
+		mux.ServeHTTP(rec, r)
+		s.metrics.observe(r.Method, rec.code, time.Since(start))
 	})
 }
 
@@ -202,6 +223,23 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	_, _ = fmt.Fprint(w, `{"ok":true}`)
 }
 
+// readyz reports whether the store is reachable, unlike healthz (process only).
+// Ping has no deadline; the probe's own timeout is the bound.
+func (s *Server) readyz(w http.ResponseWriter, _ *http.Request) {
+	if err := s.store.Ping(); err != nil {
+		jsonOut(w, http.StatusServiceUnavailable, map[string]any{"ok": false})
+		return
+	}
+	jsonOut(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) metricsHandler(w http.ResponseWriter, _ *http.Request) {
+	docs, err := s.store.Count()
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	s.metrics.render(w, docs, err == nil)
+}
+
 func (s *Server) robots(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = fmt.Fprint(w, "User-agent: *\nDisallow: /\n")
@@ -235,6 +273,7 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 		writeHTML(w, http.StatusUnauthorized, body)
 		return
 	}
+	s.metrics.countView()
 	s.store.Touch(d.ID)
 	src := render.StripMatchingLeadingH1(d.Markdown, d.Title)
 	html, err := render.ToHTML(src)
@@ -285,6 +324,7 @@ func (s *Server) unlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.allowUnlock(r, d.ID) {
+		s.metrics.countUnlock("limited")
 		w.Header().Set("Retry-After", strconv.Itoa(int(s.cfg.UnlockWindow.Seconds())))
 		htmlErr(w, http.StatusTooManyRequests, "Too many attempts", "Please wait a few minutes before trying again.")
 		return
@@ -301,6 +341,7 @@ func (s *Server) unlock(w http.ResponseWriter, r *http.Request) {
 	}
 	pw := r.PostFormValue("password")
 	if pw == "" {
+		s.metrics.countUnlock("bad")
 		body, _ := page.RenderUnlock(page.UnlockData{Action: "/p/" + d.ID + "/unlock", Error: true})
 		writeHTML(w, http.StatusUnauthorized, body)
 		return
@@ -320,11 +361,13 @@ func (s *Server) unlock(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !crypto.VerifyPassword(d.PasswordHash, pw) {
+		s.metrics.countUnlock("bad")
 		body, _ := page.RenderUnlock(page.UnlockData{Action: "/p/" + d.ID + "/unlock", Error: true})
 		writeHTML(w, http.StatusUnauthorized, body)
 		return
 	}
 	s.setCookie(w, d)
+	s.metrics.countUnlock("ok")
 	http.Redirect(w, r, "/p/"+d.ID, http.StatusSeeOther)
 }
 

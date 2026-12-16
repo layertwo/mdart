@@ -80,6 +80,7 @@ jobs:
           CID="$(docker run -d -p 8080:8080 \
             -e MDART_API_TOKEN=0123456789abcdef0123456789abcdef \
             -e MDART_COOKIE_SECRET=fedcba9876543210fedcba9876543210 \
+            -e MDART_BASE_URL=http://127.0.0.1:8080 \
             -e MDART_ADDR=:8080 mdart:testing)"
           sleep 3
           if [ "$(docker inspect -f '{{.State.Running}}' "$CID" 2>/dev/null || echo false)" != "true" ]; then

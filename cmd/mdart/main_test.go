@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -46,8 +48,33 @@ func TestDefaultHealthURL(t *testing.T) {
 		"[::]:8080":      "http://127.0.0.1:8080/healthz",
 	}
 	for in, want := range cases {
-		if got := defaultHealthURL(in); got != want {
+		if got := defaultHealthURL(in, false); got != want {
 			t.Errorf("defaultHealthURL(%q) = %q, want %q", in, got, want)
 		}
+	}
+	if got, want := defaultHealthURL(":8080", true), "http://127.0.0.1:8080/readyz"; got != want {
+		t.Errorf("ready URL = %q, want %q", got, want)
+	}
+}
+
+func TestProbe(t *testing.T) {
+	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ok.Close()
+	if err := probe(ok.URL); err != nil {
+		t.Fatalf("probe ok server: %v", err)
+	}
+
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer bad.Close()
+	if err := probe(bad.URL); err == nil || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("probe 503 = %v, want an error naming 503", err)
+	}
+
+	if err := probe("http://127.0.0.1:1/x"); err == nil {
+		t.Fatal("probe unreachable = nil, want error")
 	}
 }

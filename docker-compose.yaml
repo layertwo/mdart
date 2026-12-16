@@ -20,6 +20,8 @@ services:
     environment:
       MDART_ADDR: ":8080"
       MDART_DB: "/data/mdart.db"
+      MDART_DB_BACKEND: "${MDART_DB_BACKEND:-sqlite}"
+      MDART_DATABASE_URL: "${MDART_DATABASE_URL:-}"
       MDART_API_TOKEN: "${MDART_API_TOKEN}"
       MDART_BASE_URL: "https://${MDART_HOST}"
       MDART_COOKIE_SECRET: "${MDART_COOKIE_SECRET}"
@@ -32,7 +34,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
-      test: ["CMD", "/mdart", "health"]
+      test: ["CMD", "/mdart", "health", "-ready"]
       interval: 30s
       timeout: 5s
       retries: 3

@@ -9,7 +9,7 @@ import (
 
 func TestStoreLifecycleAndFileMode(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "mdart.db")
-	st, err := Open(dbPath)
+	st, err := Open(Config{DBPath: dbPath})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestStoreLifecycleAndFileMode(t *testing.T) {
 }
 
 func TestStoreCRUDOrderingAndCleanup(t *testing.T) {
-	st, err := Open(":memory:")
+	st, err := Open(Config{DBPath: ":memory:"})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestStoreCRUDOrderingAndCleanup(t *testing.T) {
 	}
 
 	// Open fails clearly when the parent directory is missing.
-	if _, err := Open(filepath.Join(t.TempDir(), "nope", "mdart.db")); err == nil {
+	if _, err := Open(Config{DBPath: filepath.Join(t.TempDir(), "nope", "mdart.db")}); err == nil {
 		t.Error("Open in missing directory succeeded")
 	}
 }

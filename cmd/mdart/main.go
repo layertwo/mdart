@@ -38,7 +38,7 @@ const usageText = `mdart — minimal markdown publishing with unguessable links
 
 Usage:
   mdart serve      run the server (reader + management API)
-  mdart health     check a running server's /healthz endpoint
+  mdart health     check a running server's /healthz endpoint (-ready: /readyz)
   mdart publish    publish a markdown file (or '-' for stdin) -> unguessable URL
   mdart list       list published documents
   mdart get <id>   show a document (metadata, --content for markdown)
@@ -97,7 +97,9 @@ func main() {
 func serve(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", env("MDART_ADDR", ":8080"), "listen address")
-	dbPath := fs.String("db", env("MDART_DB", "mdart.db"), "sqlite database path")
+	dbPath := fs.String("db", env("MDART_DB", "mdart.db"), "sqlite database path (ignored with -db-backend=postgres)")
+	dbBackend := fs.String("db-backend", env("MDART_DB_BACKEND", ""), "store backend: sqlite (default) or postgres")
+	databaseURL := fs.String("database-url", env("MDART_DATABASE_URL", ""), "postgres DSN (env only is safer: flags show in ps)")
 	apiToken := fs.String("token", env("MDART_API_TOKEN", ""), "management API bearer token (required, >=32 chars)")
 	baseURL := fs.String("base-url", env("MDART_BASE_URL", ""), "public base URL used in generated links")
 	cookieSecret := fs.String("cookie-secret", env("MDART_COOKIE_SECRET", ""), "HMAC secret for unlock cookies (required, >=32 chars)")
@@ -113,7 +115,7 @@ func serve(args []string) {
 	if len(*cookieSecret) < minSecretLen {
 		fail(fmt.Sprintf("serve: MDART_COOKIE_SECRET must be at least %d characters (generate with: openssl rand -hex 32)", minSecretLen))
 	}
-	st, err := store.Open(*dbPath)
+	st, err := store.Open(store.Config{Backend: *dbBackend, DBPath: *dbPath, DatabaseURL: *databaseURL})
 	if err != nil {
 		fail(err)
 	}
@@ -122,11 +124,11 @@ func serve(args []string) {
 	srv := httpx.New(st, httpx.Config{
 		APIToken:     *apiToken,
 		BaseURL:      *baseURL,
+		Version:      version,
 		CookieSecret: []byte(*cookieSecret),
 		CookieSecure: *cookieSecure,
 		TrustProxy:   *trustProxy,
 		MaxBody:      int64(*maxMB) * 1024 * 1024,
-		Version:      version,
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -148,7 +150,11 @@ func serve(args []string) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		fmt.Fprintf(os.Stderr, "mdart %s listening on %s (db=%s)\n", version, *addr, *dbPath)
+		backend := "sqlite " + *dbPath
+		if strings.EqualFold(strings.TrimSpace(*dbBackend), "postgres") {
+			backend = "postgres"
+		}
+		fmt.Fprintf(os.Stderr, "mdart %s listening on %s (store=%s)\n", version, *addr, backend)
 		errCh <- server.ListenAndServe()
 	}()
 
@@ -167,7 +173,7 @@ func serve(args []string) {
 	}
 }
 
-func runSweeper(ctx context.Context, st *store.Store, interval time.Duration) {
+func runSweeper(ctx context.Context, st store.Store, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -187,28 +193,42 @@ func runSweeper(ctx context.Context, st *store.Store, interval time.Duration) {
 
 func health(args []string) {
 	fs := flag.NewFlagSet("health", flag.ExitOnError)
-	target := fs.String("url", defaultHealthURL(env("MDART_ADDR", ":8080")), "healthz URL to probe")
+	ready := fs.Bool("ready", false, "probe /readyz (store reachable) instead of /healthz")
+	target := fs.String("url", "", "health URL to probe (default: derived from MDART_ADDR)")
 	_ = fs.Parse(args)
-
-	resp, err := (&http.Client{Timeout: 3 * time.Second}).Get(*target)
-	if err != nil {
-		fail(err)
+	if *target == "" {
+		*target = defaultHealthURL(env("MDART_ADDR", ":8080"), *ready)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		fail(fmt.Sprintf("healthz returned %d", resp.StatusCode))
+	if err := probe(*target); err != nil {
+		fail(err)
 	}
 }
 
-func defaultHealthURL(addr string) string {
+func probe(target string) error {
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Get(target)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s returned %d", target, resp.StatusCode)
+	}
+	return nil
+}
+
+func defaultHealthURL(addr string, ready bool) string {
+	path := "/healthz"
+	if ready {
+		path = "/readyz"
+	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil || port == "" {
-		return "http://127.0.0.1:8080/healthz"
+		return "http://127.0.0.1:8080" + path
 	}
 	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "127.0.0.1"
 	}
-	return "http://" + net.JoinHostPort(host, port) + "/healthz"
+	return "http://" + net.JoinHostPort(host, port) + path
 }
 
 // ── client commands ────────────────────────────────────────────────────────
