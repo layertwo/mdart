@@ -115,6 +115,9 @@ func serve(args []string) {
 	if len(*cookieSecret) < minSecretLen {
 		fail(fmt.Sprintf("serve: MDART_COOKIE_SECRET must be at least %d characters (generate with: openssl rand -hex 32)", minSecretLen))
 	}
+	if strings.TrimSpace(*baseURL) == "" {
+		fail("serve: MDART_BASE_URL is required (e.g. https://md.example.com)")
+	}
 	st, err := store.Open(store.Config{Backend: *dbBackend, DBPath: *dbPath, DatabaseURL: *databaseURL})
 	if err != nil {
 		fail(err)

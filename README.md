@@ -19,7 +19,8 @@ deploy mdart on your own server:
 > publishes Markdown as web pages at unguessable `/p/<id>` links with an optional
 > per-document password. On my server: (1) run the container with
 > `MDART_API_TOKEN` and `MDART_COOKIE_SECRET` set to fresh
-> `openssl rand -hex 32` values and `/data` on a persistent volume; (2) put it
+> `openssl rand -hex 32` values, `MDART_BASE_URL` set to the public URL
+> (`https://<my-domain>`), and `/data` on a persistent volume; (2) put it
 > behind an HTTPS reverse proxy (Caddy/Traefik/nginx) on my domain and point DNS
 > at it; (3) confirm `https://<my-domain>/healthz` returns `{"ok":true}` and
 > `https://<my-domain>/readyz` returns `{"ok":true}` with the database
@@ -57,7 +58,9 @@ mdart list
 management CLI (`publish` / `list` / `get` / `update` / `delete` / `password` /
 `rotate` / `cleanup`). Run `mdart -h` or `mdart <cmd> -h` for the full surface.
 Configuration is via the `MDART_*` environment variables shown in
-[docker-compose.yaml](docker-compose.yaml).
+[docker-compose.yaml](docker-compose.yaml). `MDART_BASE_URL` is required:
+without it the URLs mdart prints and returns are relative, which agents and
+`mdart get` cannot use, so `serve` refuses to start.
 
 ## Connect an agent over MCP
 
