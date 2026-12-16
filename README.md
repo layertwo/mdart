@@ -65,6 +65,54 @@ agents can publish and manage documents without installing a client binary on
 the host. It uses the same `Authorization: Bearer` token as the management API
 (`MDART_API_TOKEN`). Make sure your HTTPS reverse proxy forwards `/mcp`.
 
+### Open-source harnesses
+
+These examples assume `MDART_API_TOKEN` is available in the harness's
+environment or secret store.
+
+Pi (`~/.pi/agent/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "mdart": {
+      "url": "https://md.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MDART_API_TOKEN}" }
+    }
+  }
+}
+```
+
+Hermes (`~/.hermes/config.yaml`):
+
+```yaml
+mcp_servers:
+  mdart:
+    url: "https://md.example.com/mcp"
+    headers:
+      Authorization: "Bearer ${MDART_API_TOKEN}"
+```
+
+OpenCode (`~/.config/opencode/opencode.json` or project `opencode.json`):
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "mdart": {
+        "type": "remote",
+        "url": "https://md.example.com/mcp",
+        "oauth": false,
+        "headers": { "Authorization": "Bearer {env:MDART_API_TOKEN}" }
+      }
+    }
+  }
+}
+```
+
+### Other clients
+
 Claude Code:
 
 ```sh
