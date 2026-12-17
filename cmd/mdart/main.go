@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -31,6 +32,20 @@ import (
 )
 
 var version = "dev"
+
+// resolveVersion keeps ldflags-injected versions and falls back to the module
+// version for `go install ...@vX.Y.Z` builds, where ldflags are not set.
+func resolveVersion(current string) string {
+	if current != "" && current != "dev" {
+		return current
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return current
+}
+
+func init() { version = resolveVersion(version) }
 
 const minSecretLen = 32
 

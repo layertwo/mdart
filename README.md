@@ -199,6 +199,19 @@ counts table rows, so it includes expired documents until the next sweep.
   background hourly sweeper (`MDART_SWEEP_INTERVAL`, `0` disables) or on demand
   via `mdart cleanup --expired`.
 
+## Releases
+
+Releases use SemVer tags (`v0.1.0`, `v0.2.0`, ...). Tagged builds publish
+`ghcr.io/sethforprivacy/mdart:<version>` and `ghcr.io/sethforprivacy/mdart:v<version>`
+images, and attach Linux/macOS (amd64/arm64) `mdart` binaries plus
+`checksums.txt` to the GitHub release. `latest` tracks `main`.
+
+CLI users can also install a tagged release with Go:
+
+```sh
+go install github.com/sethforprivacy/mdart/cmd/mdart@v0.1.0
+```
+
 ## Development
 
 The Postgres backend is exercised only when `MDART_TEST_DATABASE_URL` is set

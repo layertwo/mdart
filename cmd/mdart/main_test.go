@@ -78,3 +78,12 @@ func TestProbe(t *testing.T) {
 		t.Fatal("probe unreachable = nil, want error")
 	}
 }
+
+func TestResolveVersion(t *testing.T) {
+	if got := resolveVersion("0.1.0"); got != "0.1.0" {
+		t.Fatalf("resolveVersion(0.1.0) = %q", got)
+	}
+	if got := resolveVersion("dev"); got != "dev" {
+		t.Fatalf("resolveVersion(dev) = %q", got)
+	}
+}

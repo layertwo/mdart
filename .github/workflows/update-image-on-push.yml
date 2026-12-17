@@ -219,6 +219,7 @@ jobs:
             type=sha
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
+            type=ref,event=tag
 
       - name: Create manifest list and push
         working-directory: ${{ runner.temp }}/digests
@@ -233,6 +234,56 @@ jobs:
       - name: Inspect image
         run: |
           docker buildx imagetools inspect ${{ env.GHCR_REPO }}:${{ steps.meta.outputs.version }}
+
+  release:
+    name: "Cut GitHub release"
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs:
+      - merge
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build release binaries
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version="${TAG#v}"
+          mkdir -p dist
+          docker run --rm -v "$PWD:/src" -w /src \
+            -e VERSION="$version" \
+            golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 \
+            sh -c '
+              set -eu
+              for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+                os="${target%%/*}"
+                arch="${target##*/}"
+                CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+                  -ldflags="-s -w -X main.version=${VERSION}" \
+                  -o "dist/mdart_${os}_${arch}" ./cmd/mdart
+              done
+              cd dist && sha256sum mdart_* > checksums.txt
+            '
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists"
+            exit 0
+          fi
+          gh release create "$TAG" dist/* \
+            --verify-tag \
+            --title "mdart $TAG" \
+            --generate-notes
 
   # GitHub emails a failed run only to whoever triggered it, and Renovate merges
   # are triggered by renovate[bot], so failures went unseen. Track them in an
