@@ -22,7 +22,7 @@ deploy mdart on your own server:
 > `openssl rand -hex 32` values and `/data` on a persistent volume; (2) put it
 > behind an HTTPS reverse proxy (Caddy/Traefik/nginx) on my domain and point DNS
 > at it; (3) confirm `https://<my-domain>/healthz` returns `{"ok":true}` and
-> `https://<my-domain>/readyz` returns `{"ok":true,...}` with the database
+> `https://<my-domain>/readyz` returns `{"ok":true}` with the database
 > reachable;
 > (4) connect the agent to the mdart MCP server at
 > `https://<my-domain>/mcp` with `Authorization: Bearer <MDART_API_TOKEN>` and
@@ -159,8 +159,9 @@ mdart stores documents in SQLite at `MDART_DB` (WAL, one writer) unless
 schema is created on startup; there is no migration from an existing SQLite
 file. Either backend stores markdown in cleartext.
 
-The Postgres contract test runs only when `MDART_DATABASE_URL` is set, and it
-truncates the `docs` table; point it at a throwaway database.
+The Postgres contract test runs only when `MDART_TEST_DATABASE_URL` is set and
+the database name ends in `_test` (it refuses otherwise); it truncates the
+`docs` table, so point it at a throwaway database.
 
 `/healthz` answers as long as the process is up; `/readyz` returns 503 when the
 store is unreachable, so wire that (or `mdart health -ready`) to readiness
@@ -197,13 +198,14 @@ counts table rows, so it includes expired documents until the next sweep.
 
 ## Development
 
-The Postgres backend is exercised only when `MDART_DATABASE_URL` is set; the
-suite truncates its `docs` table, so use a throwaway database:
+The Postgres backend is exercised only when `MDART_TEST_DATABASE_URL` is set
+and names a `_test` database (it refuses otherwise); the suite truncates its
+`docs` table, so use a throwaway database:
 
 ```sh
 docker run -d --rm --name mdart-pg -p 5432:5432 \
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=mdart_test postgres:17-alpine
-export MDART_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/mdart_test?sslmode=disable
+export MDART_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/mdart_test?sslmode=disable
 ```
 
 Without it those tests skip and coverage drops by a few points.

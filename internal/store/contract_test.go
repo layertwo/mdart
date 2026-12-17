@@ -2,8 +2,11 @@ package store
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func runContract(t *testing.T, open func(t *testing.T) Store) {
@@ -155,9 +158,22 @@ func TestContractSQLite(t *testing.T) {
 }
 
 func TestContractPostgres(t *testing.T) {
-	dsn := os.Getenv("MDART_DATABASE_URL")
+	dsn := os.Getenv("MDART_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("MDART_DATABASE_URL not set")
+		t.Skip("MDART_TEST_DATABASE_URL not set")
+	}
+	// Refuse before Open can run schema DDL or TRUNCATE anything that isn't
+	// clearly a throwaway test database.
+	cleanDSN, err := postgresDSN(dsn)
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	cfg, err := pgx.ParseConfig(cleanDSN)
+	if err != nil {
+		t.Fatalf("parse MDART_TEST_DATABASE_URL: %v", err)
+	}
+	if !strings.HasSuffix(cfg.Database, "_test") {
+		t.Fatalf("refusing to truncate database %q: name must end in _test", cfg.Database)
 	}
 	runContract(t, func(t *testing.T) Store {
 		st, err := Open(Config{Backend: "postgres", DatabaseURL: dsn})
@@ -165,6 +181,13 @@ func TestContractPostgres(t *testing.T) {
 			t.Fatalf("Open: %v", err)
 		}
 		t.Cleanup(func() { _ = st.Close() })
+		var name string
+		if err := st.(*postgres).db.QueryRow("SELECT current_database()").Scan(&name); err != nil {
+			t.Fatalf("current_database: %v", err)
+		}
+		if !strings.HasSuffix(name, "_test") {
+			t.Fatalf("refusing to truncate database %q: name must end in _test", name)
+		}
 		if _, err := st.(*postgres).db.Exec("TRUNCATE docs"); err != nil {
 			t.Fatalf("truncate: %v", err)
 		}

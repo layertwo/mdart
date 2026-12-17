@@ -38,10 +38,10 @@ jobs:
           persist-credentials: false
       - name: Run go vet, tests & coverage gate
         env:
-          MDART_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/mdart_test?sslmode=disable
+          MDART_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/mdart_test?sslmode=disable
         run: |
           docker run --rm --network host -v "$PWD:/src" -w /src \
-            -e MDART_DATABASE_URL \
+            -e MDART_TEST_DATABASE_URL \
             golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 \
             sh scripts/ci-test.sh
 
