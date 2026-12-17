@@ -21,6 +21,6 @@ ENV MDART_DB=/data/mdart.db
 VOLUME ["/data"]
 EXPOSE 8080
 USER 65532:65532
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 CMD ["/mdart", "health"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 CMD ["/mdart", "health", "-ready"]
 ENTRYPOINT ["/mdart"]
 CMD ["serve"]

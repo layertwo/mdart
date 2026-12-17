@@ -21,7 +21,9 @@ deploy mdart on your own server:
 > `MDART_API_TOKEN` and `MDART_COOKIE_SECRET` set to fresh
 > `openssl rand -hex 32` values and `/data` on a persistent volume; (2) put it
 > behind an HTTPS reverse proxy (Caddy/Traefik/nginx) on my domain and point DNS
-> at it; (3) confirm `https://<my-domain>/healthz` returns `{"ok":true}`;
+> at it; (3) confirm `https://<my-domain>/healthz` returns `{"ok":true}` and
+> `https://<my-domain>/readyz` returns `{"ok":true}` with the database
+> reachable;
 > (4) connect the agent to the mdart MCP server at
 > `https://<my-domain>/mcp` with `Authorization: Bearer <MDART_API_TOKEN>` and
 > install the agent skill from `skills/mdart/SKILL.md` (optionally also install
@@ -150,12 +152,29 @@ and tool descriptions carry the publishing conventions. Clients that cannot
 send custom headers (such as claude.ai custom connectors) are not supported
 yet; they need OAuth/OIDC.
 
+## Storage
+
+mdart stores documents in SQLite at `MDART_DB` (WAL, one writer) unless
+`MDART_DB_BACKEND=postgres` and `MDART_DATABASE_URL` are set. The Postgres
+schema is created on startup; there is no migration from an existing SQLite
+file. Either backend stores markdown in cleartext.
+
+The Postgres contract test runs only when `MDART_TEST_DATABASE_URL` is set and
+the database name ends in `_test` (it refuses otherwise); it truncates the
+`docs` table, so point it at a throwaway database.
+
+`/healthz` answers as long as the process is up; `/readyz` returns 503 when the
+store is unreachable, so wire that (or `mdart health -ready`) to readiness
+probes. `/metrics` serves Prometheus text with request, view, unlock-attempt and
+document counters; it is public and never contains document ids. `mdart_documents`
+counts table rows, so it includes expired documents until the next sweep.
+
 ## Security model & caveats
 
 - **Not end-to-end encrypted:** the server stores markdown in cleartext in
-  SQLite (`0600`). The optional password gate hides documents from casual
-  readers, not from the host. This is intended as this is meant to be self-hosted
-  where you trust the data store.
+  SQLite (file mode `0600`) or Postgres. The optional password gate hides
+  documents from casual readers, not from the host. This is intended as this is
+  meant to be self-hosted where you trust the data store.
 - **Capability URLs:** unguessable `/p/<id>` links can still end up in
   reverse-proxy access logs, browser history, or chat unfurlers. Use
   `mdart rotate <id>` if a link leaks.
@@ -178,6 +197,18 @@ yet; they need OAuth/OIDC.
   via `mdart cleanup --expired`.
 
 ## Development
+
+The Postgres backend is exercised only when `MDART_TEST_DATABASE_URL` is set
+and names a `_test` database (it refuses otherwise); the suite truncates its
+`docs` table, so use a throwaway database:
+
+```sh
+docker run -d --rm --name mdart-pg -p 5432:5432 \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=mdart_test postgres:17-alpine
+export MDART_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/mdart_test?sslmode=disable
+```
+
+Without it those tests skip and coverage drops by a few points.
 
 Run `sh scripts/ci-test.sh` to vet the code, run the full test suite with
 cross-package coverage, and enforce the CI coverage floor (80%). The same

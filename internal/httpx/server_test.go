@@ -25,7 +25,7 @@ func newTestServer(t *testing.T, nowFn func() time.Time) (*Server, http.Handler)
 
 func newTestServerWithConfig(t *testing.T, nowFn func() time.Time, mutate func(*Config)) (*Server, http.Handler) {
 	t.Helper()
-	st, err := store.Open(":memory:")
+	st, err := store.Open(store.Config{DBPath: ":memory:"})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestClientIP(t *testing.T) {
 
 func TestUnlockRateLimitUsesForwardedIPBehindProxy(t *testing.T) {
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	st, err := store.Open(":memory:")
+	st, err := store.Open(store.Config{DBPath: ":memory:"})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

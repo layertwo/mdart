@@ -15,9 +15,9 @@ import (
 
 const cliTestToken = "0123456789abcdef0123456789abcdef"
 
-func newCLIServer(t *testing.T) (*httptest.Server, *store.Store) {
+func newCLIServer(t *testing.T) (*httptest.Server, store.Store) {
 	t.Helper()
-	st, err := store.Open(":memory:")
+	st, err := store.Open(store.Config{DBPath: ":memory:"})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -356,7 +356,7 @@ func TestCLIHelpers(t *testing.T) {
 	}
 
 	// runSweeper deletes expired docs and exits on context cancellation.
-	st, err := store.Open(":memory:")
+	st, err := store.Open(store.Config{DBPath: ":memory:"})
 	if err != nil {
 		t.Fatal(err)
 	}
